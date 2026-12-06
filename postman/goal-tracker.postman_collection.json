@@ -1,0 +1,1792 @@
+{
+  "info": {
+    "_postman_id": "217bcfca-29ff-5838-8514-c471616e5bf5",
+    "name": "Goal Tracker API",
+    "description": "Бекенд Goal Tracker (Spring Boot). Виконуйте папки зверху вниз (працює Collection Runner): «Реєстрація» зберігає {{accessToken}}, наступні запити використовують його як Bearer-токен і зберігають ідентифікатори ({{goalId}}, ідентифікатори завдань, {{noteId}}). httpOnly-cookie з токенами зберігаються в cookie jar Postman, тому працюють і автентифікація через cookie, і /auth/refresh. Базова адреса: {{baseUrl}}.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "1. Автентифікація",
+      "item": [
+        {
+          "name": "Реєстрація",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Створює обліковий запис. Для кожного запуску генерує унікальні email та ім’я користувача, зберігає токен доступу в змінну {{accessToken}}. httpOnly-cookie потрапляють у cookie jar Postman."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const runId = Date.now();",
+                  "pm.environment.set('email', 'student' + runId + '@example.com');",
+                  "pm.environment.set('username', 'student_' + runId);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Реєстрація успішна (201)', function () { pm.response.to.have.status(201); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "const setCookies = pm.response.headers.filter(h => h.key.toLowerCase() === 'set-cookie').map(h => h.value);",
+                  "pm.test('Повертається токен доступу, але не пароль і не токен оновлення', function () {",
+                  "  pm.expect(body.data.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.data.user).to.not.have.property('password');",
+                  "  pm.expect(body.data).to.not.have.property('refreshToken');",
+                  "});",
+                  "pm.test('Cookie з токенами встановлено як httpOnly', function () {",
+                  "  const access = setCookies.find(c => c.startsWith('access_token='));",
+                  "  const refresh = setCookies.find(c => c.startsWith('refresh_token='));",
+                  "  pm.expect(access, 'access_token cookie').to.be.a('string');",
+                  "  pm.expect(refresh, 'refresh_token cookie').to.be.a('string');",
+                  "  pm.expect(access).to.match(/HttpOnly/i);",
+                  "  pm.expect(refresh).to.match(/HttpOnly/i);",
+                  "});",
+                  "pm.environment.set('accessToken', body.data.accessToken);",
+                  "pm.environment.set('userId', body.data.user.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Вхід",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Вхід в обліковий запис, створений запитом «Реєстрація»; оновлює {{accessToken}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Вхід успішний (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Повертається токен доступу', function () { pm.expect(body.data.accessToken).to.be.a('string').and.not.empty; });",
+                  "pm.environment.set('accessToken', body.data.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Оновлення токенів",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Використовує httpOnly-cookie refresh_token, яке Postman зберіг після входу чи реєстрації (тіло запиту не потрібне). Це cookie надсилається лише на /api/v1/auth/*."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Оновлення токенів успішне (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Повертається новий токен доступу', function () { pm.expect(body.data.accessToken).to.be.a('string').and.not.empty; });",
+                  "pm.environment.set('accessToken', body.data.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Поточний користувач (Bearer-токен)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Профіль повернуто (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Профіль належить цьому обліковому запису', function () {",
+                  "  pm.expect(body.data.email).to.eql(pm.environment.get('email'));",
+                  "  pm.expect(body.data).to.not.have.property('password');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Поточний користувач (лише cookie)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Без заголовка Authorization: автентифікація через httpOnly-cookie access_token із cookie jar Postman, так само як у браузерному фронтенді."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Автентифікація через cookie працює (200)', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Вихід",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Очищає cookie з токенами. Токен із {{accessToken}} діє до завершення терміну (JWT не зберігається на сервері)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Вихід успішний (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "const setCookies = pm.response.headers.filter(h => h.key.toLowerCase() === 'set-cookie').map(h => h.value);",
+                  "pm.test('Cookie з токенами очищено (Max-Age=0)', function () {",
+                  "  const access = setCookies.find(c => c.startsWith('access_token='));",
+                  "  const refresh = setCookies.find(c => c.startsWith('refresh_token='));",
+                  "  pm.expect(access).to.match(/Max-Age=0/i);",
+                  "  pm.expect(refresh).to.match(/Max-Age=0/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Цілі",
+      "item": [
+        {
+          "name": "Створити ціль",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/goals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "goals"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Вивчити Spring Boot\",\n  \"description\": \"Завершити курсову роботу та підготуватися до захисту\",\n  \"targetDate\": \"2027-06-30\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Ціль створено (201)', function () { pm.response.to.have.status(201); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Ціль має надіслані дані та порожній список завдань', function () {",
+                  "  pm.expect(body.data.title).to.eql('Вивчити Spring Boot');",
+                  "  pm.expect(body.data.isCompleted).to.eql(false);",
+                  "  pm.expect(body.data._count.tasks).to.eql(0);",
+                  "});",
+                  "pm.environment.set('goalId', body.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Список цілей",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/goals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "goals"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Цілі повернуто (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Список містить створену ціль', function () { pm.expect(body.data.map(g => g.id)).to.include(Number(pm.environment.get('goalId'))); });",
+                  "pm.test('У списку немає нотаток', function () { body.data.forEach(g => pm.expect(g).to.not.have.property('notes')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Деталі цілі",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/goals/{{goalId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "goals",
+                "{{goalId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Деталі цілі повернуто (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Деталі містять завдання та нотатки', function () {",
+                  "  pm.expect(body.data.tasks).to.be.an('array');",
+                  "  pm.expect(body.data.notes).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Оновити ціль",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/goals/{{goalId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "goals",
+                "{{goalId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Вивчити Spring Boot та Hibernate\",\n  \"description\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Часткове оновлення: змінюються лише передані поля. Явний null очищає description чи targetDate."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Ціль оновлено (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Назву змінено, опис очищено, дату збережено', function () {",
+                  "  pm.expect(body.data.title).to.eql('Вивчити Spring Boot та Hibernate');",
+                  "  pm.expect(body.data.description).to.eql(null);",
+                  "  pm.expect(body.data.targetDate).to.eql('2027-06-30');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Деталі цілі — не знайдено (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/goals/999999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "goals",
+                "999999999"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Невідома ціль повертає 404', function () { pm.response.to.have.status(404); });",
+                  "pm.test('Повідомлення про відсутню ціль', function () { pm.expect(pm.response.json().message).to.eql('Ціль не знайдено'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Завдання",
+      "item": [
+        {
+          "name": "Створити завдання типу boolean",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"goalId\": \"{{goalId}}\",\n  \"title\": \"Прочитати документацію Spring Security\",\n  \"taskType\": \"boolean\",\n  \"weight\": 2,\n  \"description\": \"Виконано, коли дочитано до кінця\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Завдання boolean створено (201)', function () { pm.response.to.have.status(201); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Тип і вага збережені', function () { pm.expect(body.data.taskType).to.eql('boolean'); pm.expect(body.data.weight).to.eql(2); });",
+                  "pm.environment.set('booleanTaskId', body.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Створити завдання типу numeric",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"goalId\": \"{{goalId}}\",\n  \"title\": \"Написати інтеграційні тести\",\n  \"taskType\": \"numeric\",\n  \"weight\": 3,\n  \"targetValue\": 10,\n  \"targetDate\": \"2027-05-31\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Завдання numeric створено (201)', function () { pm.response.to.have.status(201); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Цільове значення збережено', function () { pm.expect(body.data.targetValue).to.eql(10); });",
+                  "pm.environment.set('numericTaskId', body.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Створити завдання типу timer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"goalId\": \"{{goalId}}\",\n  \"title\": \"Практика запитів Hibernate\",\n  \"taskType\": \"timer\",\n  \"weight\": 1,\n  \"targetValue\": 600\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Завдання timer відстежує хвилини до targetValue."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Завдання timer створено (201)', function () { pm.response.to.have.status(201); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.environment.set('timerTaskId', body.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Створити завдання — недопустимий тип (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"goalId\": \"{{goalId}}\",\n  \"title\": \"Некоректне\",\n  \"taskType\": \"weekly\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Невідомий тип завдання відхилено (400)', function () { pm.response.to.have.status(400); });",
+                  "pm.test('Повідомлення про некоректне тіло запиту', function () { pm.expect(pm.response.json().message).to.eql('Некоректне тіло запиту'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Список завдань",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tasks?goalId={{goalId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "goalId",
+                  "value": "{{goalId}}",
+                  "disabled": false,
+                  "description": "Лише завдання цієї цілі (необов’язково)"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Завдання повернуто (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Присутні всі три типи завдань', function () {",
+                  "  pm.expect(body.data.map(t => t.taskType)).to.have.members(['boolean', 'numeric', 'timer']);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Деталі завдання",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tasks/{{numericTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tasks",
+                "{{numericTaskId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Завдання повернуто (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Завдання належить цілі', function () { pm.expect(body.data.goalId).to.eql(Number(pm.environment.get('goalId'))); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Оновити завдання",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tasks/{{numericTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tasks",
+                "{{numericTaskId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Написати 12 інтеграційних тестів\",\n  \"weight\": 4,\n  \"targetValue\": 12\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Часткове оновлення. Тип завдання змінити не можна."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Завдання оновлено (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Поля змінено', function () { pm.expect(body.data.weight).to.eql(4); pm.expect(body.data.targetValue).to.eql(12); });",
+                  "pm.test('Тип і дата збережені', function () { pm.expect(body.data.taskType).to.eql('numeric'); pm.expect(body.data.targetDate).to.eql('2027-05-31'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Прогрес",
+      "item": [
+        {
+          "name": "Прогрес — завдання boolean",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/progress",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "progress"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"taskId\": \"{{booleanTaskId}}\",\n  \"isCompleted\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Прогрес збережено (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Запис позначено виконаним', function () { pm.expect(body.data.isCompleted).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Прогрес — завдання numeric (перший виклик за день)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/progress",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "progress"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"taskId\": \"{{numericTaskId}}\",\n  \"value\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Перший виклик за день створює сьогоднішній запис."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Запис створено (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Значення збережено', function () { pm.expect(body.data.value).to.eql(3); });",
+                  "pm.environment.set('progressEntryId', body.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Прогрес — завдання numeric (той самий день оновлює)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/progress",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "progress"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"taskId\": \"{{numericTaskId}}\",\n  \"value\": 7\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Один запис на завдання за день: цей виклик оновлює запис із попереднього запиту, а не створює новий."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Запис оновлено (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Той самий запис, нове значення', function () {",
+                  "  pm.expect(body.data.id).to.eql(Number(pm.environment.get('progressEntryId')));",
+                  "  pm.expect(body.data.value).to.eql(7);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Прогрес — завдання timer (хвилини)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/progress",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "progress"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"taskId\": \"{{timerTaskId}}\",\n  \"value\": 25\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Хвилини зафіксовано (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Прогрес — від’ємне значення (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/progress",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "progress"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"taskId\": \"{{numericTaskId}}\",\n  \"value\": -5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Від’ємне значення відхилено (400)', function () { pm.response.to.have.status(400); });",
+                  "pm.test('Повідомлення про від’ємне значення', function () { pm.expect(pm.response.json().message).to.eql('Значення не може бути від’ємним'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Історія прогресу завдання",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tasks/{{numericTaskId}}/progress",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tasks",
+                "{{numericTaskId}}",
+                "progress"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Історію повернуто (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Лише один запис за день', function () { pm.expect(body.data).to.have.lengthOf(1); pm.expect(body.data[0].value).to.eql(7); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Нотатки",
+      "item": [
+        {
+          "name": "Створити нотатку",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"goalId\": \"{{goalId}}\",\n  \"title\": \"Чек-лист до захисту\",\n  \"content\": \"Пояснити тришарову архітектуру, роботу JWT та правило одного запису прогресу на день.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Нотатку створено (201)', function () { pm.response.to.have.status(201); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.environment.set('noteId', body.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Список нотаток",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notes?goalId={{goalId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notes"
+              ],
+              "query": [
+                {
+                  "key": "goalId",
+                  "value": "{{goalId}}",
+                  "disabled": false,
+                  "description": "Лише нотатки цієї цілі (необов’язково)"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Нотатки повернуто (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Список містить створену нотатку', function () { pm.expect(body.data.map(n => n.id)).to.include(Number(pm.environment.get('noteId'))); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Оновити нотатку",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notes/{{noteId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notes",
+                "{{noteId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Також показати Swagger UI та міграцію Flyway.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Нотатку оновлено (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Текст змінено, заголовок збережено', function () { pm.expect(body.data.title).to.eql('Чек-лист до захисту'); pm.expect(body.data.content).to.include('Swagger'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Аналітика",
+      "item": [
+        {
+          "name": "Загальна статистика",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "summary"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статистику повернуто (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Лічильники відповідають створеним даним', function () {",
+                  "  pm.expect(body.data.totalGoals).to.eql(1);",
+                  "  pm.expect(body.data.activeGoals).to.eql(1);",
+                  "  pm.expect(body.data.totalTasks).to.eql(3);",
+                  "  pm.expect(body.data.completedTasks).to.eql(1);",
+                  "  pm.expect(body.data.completionRate).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Розподіл завдань за типами",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/task-distribution",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "task-distribution"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Розподіл повернуто (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('По одному завданню кожного типу', function () { pm.expect(body.data).to.deep.include({ boolean: 1, numeric: 1, timer: 1 }); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Цілі за діапазонами виконання",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/goal-progress",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "goal-progress"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Діапазони повернуто (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('П’ять діапазонів', function () { pm.expect(body.data).to.have.lengthOf(5); });",
+                  "pm.test('Єдина ціль потрапляє у діапазон 51–75% (зважений прогрес ≈ 63%)', function () {",
+                  "  const counts = Object.fromEntries(body.data.map(b => [b.range, b.count]));",
+                  "  pm.expect(counts).to.deep.equal({ '0-25': 0, '26-50': 0, '51-75': 1, '76-99': 0, '100': 0 });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Активність за тиждень",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/weekly-activity",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "weekly-activity"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Активність за тиждень повернуто (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Сім днів, починаючи з понеділка', function () { pm.expect(body.data).to.have.lengthOf(7); pm.expect(body.data[0].day).to.eql('Mon'); pm.expect(body.data[6].day).to.eql('Sun'); });",
+                  "pm.test('Сума за тиждень дорівнює кількості записів прогресу', function () { pm.expect(body.data.reduce((s, d) => s + d.count, 0)).to.eql(3); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Теплова карта активності",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/heatmap",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "heatmap"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Теплову карту повернуто (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('365 днів, сьогодні є активність', function () { pm.expect(body.data).to.have.lengthOf(365); pm.expect(body.data[364].count).to.eql(3); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Історія активності",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/history?limit=30",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "30",
+                  "disabled": false,
+                  "description": "Кількість подій: за замовчуванням 30, максимум 200"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Історію повернуто (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Події мають оригінальні типи', function () {",
+                  "  pm.expect(body.data).to.have.lengthOf(3);",
+                  "  body.data.forEach(e => pm.expect(e.type).to.be.oneOf(['task_completed', 'progress_updated']));",
+                  "});",
+                  "pm.test('Опис події українською', function () {",
+                  "  pm.expect(body.data.map(e => e.description)).to.include('Виконано завдання: Прочитати документацію Spring Security');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Помилки автентифікації",
+      "item": [
+        {
+          "name": "Реєстрація — дублікат пошти (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"username\": \"another_user\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Дублікат електронної пошти відхилено (409)', function () { pm.response.to.have.status(409); });",
+                  "pm.test('Повідомлення зрозуміле користувачу', function () { pm.expect(pm.response.json().message).to.eql('Ця електронна пошта вже зайнята'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Реєстрація — слабкий пароль (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"weak@example.com\",\n  \"username\": \"weak_user\",\n  \"password\": \"password\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Слабкий пароль відхилено (400)', function () { pm.response.to.have.status(400); });",
+                  "pm.test('Помилки пояснюють, що не так', function () {",
+                  "  const errors = pm.response.json().errors;",
+                  "  pm.expect(errors).to.include('Пароль має містити щонайменше одну велику латинську літеру');",
+                  "  pm.expect(errors).to.include('Пароль має містити щонайменше одну цифру');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Вхід — невірний пароль (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"Wrong1234\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Невірний пароль відхилено (401)', function () { pm.response.to.have.status(401); });",
+                  "pm.test('Повідомлення не розкриває, що саме невірне', function () { pm.expect(pm.response.json().message).to.eql('Невірна електронна пошта або пароль'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Цілі без токена (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/goals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "goals"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Без заголовка Authorization і без cookie (запит «Вихід» у папці 1 очистив cookie), тому має бути відхилено."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Захищений маршрут вимагає автентифікації (401)', function () { pm.response.to.have.status(401); });",
+                  "pm.test('Помилка в стандартній обгортці', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(false);",
+                  "  pm.expect(body.message).to.eql('Потрібна автентифікація');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Цілі з недійсним токеном (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/goals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "goals"
+              ]
+            },
+            "description": "Надсилає зіпсований Bearer-токен.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "not.a.valid.jwt",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Недійсний токен відхилено (401)', function () { pm.response.to.have.status(401); });",
+                  "pm.test('Повідомлення про недійсний токен', function () { pm.expect(pm.response.json().message).to.eql('Недійсний або прострочений токен'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Негативні сценарії. Виконуйте після основного сценарію; для «Цілі без токена» потрібна чиста сесія без cookie."
+    },
+    {
+      "name": "8. Очищення",
+      "item": [
+        {
+          "name": "Видалити нотатку",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notes/{{noteId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notes",
+                "{{noteId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Нотатку видалено (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Видалити завдання",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tasks/{{timerTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tasks",
+                "{{timerTaskId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Завдання видалено (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Видалити ціль (разом із рештою завдань, прогресом і нотатками)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/goals/{{goalId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "goals",
+                "{{goalId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Ціль видалено (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Відповідь має success = true', function () { pm.expect(body.success).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Видалена ціль (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/goals/{{goalId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "goals",
+                "{{goalId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Видаленої цілі більше немає (404)', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Каскадно видалене завдання (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tasks/{{numericTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tasks",
+                "{{numericTaskId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Завдання видалено разом із ціллю (404)', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
