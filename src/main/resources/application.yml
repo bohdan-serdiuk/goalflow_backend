@@ -21,6 +21,7 @@ spring:
 
 server:
   port: ${PORT:5000}
+  forward-headers-strategy: framework
 
 app:
   timezone: ${APP_TIMEZONE:Europe/Kyiv}
